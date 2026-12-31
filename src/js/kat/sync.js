@@ -3,7 +3,7 @@
  * Schrijft alleen het veld `kat` in stats; de rest van de rij blijft zoals hij was.
  */
 
-import { initSupabase, isSupabaseEnabled, getSupabase } from '../services/supabase.js';
+import { initSupabase, isSupabaseEnabled } from '../services/supabase.js';
 import { checkAuth } from '../services/auth.js';
 import { loadUserData, saveUserData } from '../services/data.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../utils/constants.js';
@@ -43,19 +43,6 @@ export async function connect() {
             async save(kat) {
                 row = { ...row, stats: { ...row.stats, kat, displayName: row.stats.displayName } };
                 await saveUserData(user.id, row.stats, row.completedPhrases, row.phraseHistory);
-            },
-            async partner() {
-                const supabase = getSupabase();
-                const { data, error } = await supabase
-                    .from('user_progress')
-                    .select('user_id, stats');
-                if (error || !data) {
-                    return null;
-                }
-                const other = data.find(r => r.user_id !== user.id && r.stats && r.stats.kat);
-                return other
-                    ? { name: other.stats.displayName || 'je maatje', xp: other.stats.kat.xp || 0 }
-                    : null;
             }
         };
     } catch (error) {

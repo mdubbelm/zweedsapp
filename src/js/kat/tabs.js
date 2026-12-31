@@ -10,7 +10,7 @@ import { sprintPool, shuffle, worldIndex } from '../engine/challenge.js';
 import { checkAnswer, expectedAnswer } from '../engine/check.js';
 import { streakDays, levelFor, XP } from '../engine/rewards.js';
 import { addXp, backupJson, backupFileName, parseBackup } from './store.js';
-import { WORLDS, CHALLENGES_PER_WORLD, currentWorld } from './worlds.js';
+import { WORLDS, CHALLENGES_PER_WORLD, currentWorld, pathDone } from './worlds.js';
 import { questsFor } from './quests.js';
 import { RULES, FALSE_FRIENDS } from '../content/ontdekken.js';
 import { ruleRound, friendsRound } from '../engine/ontdek.js';
@@ -18,7 +18,7 @@ import { icon } from './ui/icons.js';
 import { speak } from './ui/speech.js';
 import { cleo } from '../art/cleo.js';
 import { OUTINGS } from '../content/uitjes.js';
-import { PACK_ITEMS } from '../content/packs.js';
+import { PACK_ITEMS, packById } from '../content/packs.js';
 import { mineItems, nextMilestone } from '../engine/lezen.js';
 import { calendarFor, inDaysText, svName } from './feest.js';
 import { signIn, signOut } from '../services/auth.js';
@@ -95,6 +95,8 @@ export function renderQuests(app) {
     const outingSeen = OUTINGS.flatMap(o => o.items).filter(it => s.srs[it.id]).length;
     const cal = calendarFor(app.calendarDay());
     const nextFeast = cal.today[0] || cal.upcoming[0] || null;
+    const finished = pathDone(s.path);
+    const nextRound = finished ? 'Het rondje van vandaag' : 'De volgende challenge';
 
     const quests = qs
         .map(q => {
@@ -102,7 +104,7 @@ export function renderQuests(app) {
             const done = Boolean(counts.done[q.id]);
             return `<div class="row quest${done ? ' done' : ''}">
                 <span class="ic">${icon(done ? 'check' : q.icon)}</span>
-                <span><h3>${esc(q.title)}</h3><div class="bar"><i style="width:${(n / q.target) * 100}%"></i></div></span>
+                <span><h3>${esc((finished && q.after) || q.title)}</h3><div class="bar"><i style="width:${(n / q.target) * 100}%"></i></div></span>
                 <span class="end">${done ? 'Klaar' : `+${q.xp} XP`}</span>
             </div>`;
         })
@@ -123,7 +125,7 @@ export function renderQuests(app) {
         <h2 style="margin:8px 0 0;font:600 19px var(--display)">Spelvormen</h2>
         <div class="list">
             ${row({ ic: 'refresh', title: 'Opfrissen', sub: due ? `${due} ${due === 1 ? 'woord is' : 'woorden zijn'} klaar om op te halen` : 'Niets aan de beurt. Cleo slaapt.', act: 'refresh', disabled: !due })}
-            ${row({ ic: 'headphones', title: 'Geheim bericht', sub: 'De volgende challenge, maar dan luisterend', act: 'play-style', attrs: 'data-value="luister"' })}
+            ${row({ ic: 'headphones', title: 'Geheim bericht', sub: `${nextRound}, maar dan luisterend`, act: 'play-style', attrs: 'data-value="luister"' })}
             ${row({ ic: 'paper', title: 'Pen en papier', sub: 'Schrijf met de hand, kijk zelf na. Dubbele XP.', act: 'play-style', attrs: 'data-value="pen"' })}
             ${row({ ic: 'stopwatch', title: 'Sprint', sub: sprintN >= 4 ? `60 seconden, ${sprintN} woorden die je al kent. Record: ${s.sprintBest}` : 'Komt vrij als 4 woorden echt blijven hangen', act: 'sprint', disabled: sprintN < 4 })}
         </div>
@@ -257,7 +259,6 @@ export function renderStats(app) {
     const today = toDay();
     const lvl = levelFor(s.xp);
     const sitting = Object.values(s.srs).filter(sits).length;
-    const sav = app.savings();
 
     const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
     const max = Math.max(20, ...days.map(d => s.xpByDay[d] || 0));
@@ -293,19 +294,6 @@ export function renderStats(app) {
         .map(([id]) => [...ITEMS, ...PACK_ITEMS, ...mineItems(s)].find(i => i.id === id))
         .filter(Boolean);
 
-    const together = `<div class="panel">
-        <h2>Samen sparen</h2>
-        <p class="empty" style="margin:0">${esc(s.name || 'Jij')}: ${s.xp} XP${app.partner ? ` · ${esc(app.partner.name)}: ${app.partner.xp} XP` : ''}</p>
-        ${
-            sav.next
-                ? `<div class="bar"><i style="width:${Math.min(100, (Math.max(0, sav.available) / sav.next.cost) * 100)}%"></i></div>
-                   <p style="margin:0">${sav.available >= sav.next.cost ? `<b>${esc(sav.next.title)}</b> is gespaard.` : `Nog ${sav.next.cost - sav.available} XP tot <b>${esc(sav.next.title)}</b>.`}</p>
-                   ${sav.available >= sav.next.cost ? `<button class="btn" data-act="claim" data-id="${sav.next.id}">Verzilveren</button>` : ''}`
-                : `<p style="margin:0">Nog geen beloning gekozen. <button class="btn soft small" data-tab="settings">Kies er een</button></p>`
-        }
-        ${app.account && !app.account.user ? '<p class="empty" style="margin:0">Log in bij Instellingen om de XP van je maatje mee te tellen.</p>' : ''}
-    </div>`;
-
     return `<main class="page">
         <h1>Stats</h1>
         <div class="tiles">
@@ -314,13 +302,12 @@ export function renderStats(app) {
             <div class="tile"><b>${sitting}</b><span>woorden blijven hangen</span></div>
         </div>
         ${milestone(sitting)}
-        ${together}
         <div class="panel"><h2>Deze week</h2><div class="week" aria-label="XP per dag">${week}</div></div>
         <h2 style="margin:4px 0 0;font:600 19px var(--display)">Werelden</h2>
         <div class="list">${worlds}</div>
         ${
             s.stempels.length
-                ? `<div class="panel"><h2>Reispaspoort</h2><p style="margin:0">${s.stempels.length} ${s.stempels.length === 1 ? 'stempel' : 'stempels'}: ${[...new Set(s.stempels.map(x => WORLDS.find(w => w.id === x.world).title))].map(esc).join(', ')}</p></div>`
+                ? `<div class="panel"><h2>Reispaspoort</h2><p style="margin:0">${s.stempels.length} ${s.stempels.length === 1 ? 'stempel' : 'stempels'}: ${[...new Set(s.stempels.map(x => (WORLDS.find(w => w.id === x.world) || packById(x.world)).title))].map(esc).join(', ')}</p></div>`
                 : ''
         }
         ${
@@ -346,7 +333,6 @@ export const START_PARTS = [
         label: 'Vandaag in Zweden',
         sub: 'De feestdag van vandaag of de eerstvolgende'
     },
-    { key: 'spaardoel', label: 'Spaardoel', sub: 'Hoeveel XP nog tot jullie beloning' },
     { key: 'vormen', label: 'Mix, Luisteren, Pen', sub: 'De keuze blijft staan zoals hij nu is' },
     { key: 'uitjes', label: 'Knop Uitjes', sub: 'De uitjes blijven bereikbaar via Quests' },
     { key: 'lezen', label: 'Knop Lezen', sub: 'Lezen blijft bereikbaar via Quests' }
@@ -458,16 +444,6 @@ async function saveBackup(app) {
 export function renderSettings(app) {
     const s = app.state;
     const acc = app.account;
-    const rewards = s.rewards
-        .map(
-            r => `<div class="reward-row">
-            <input id="rw-t-${r.id}" data-rw="title" data-id="${r.id}" value="${esc(r.title)}" aria-label="Beloning" ${r.claimed ? 'disabled' : ''}>
-            <input id="rw-c-${r.id}" data-rw="cost" data-id="${r.id}" type="number" min="50" step="50" value="${r.cost}" aria-label="XP" ${r.claimed ? 'disabled' : ''}>
-            <button class="pill" data-act="rw-del" data-id="${r.id}" aria-label="Verwijder ${esc(r.title)}">${r.claimed ? icon('check', 18) : icon('trash', 18)}</button>
-        </div>`
-        )
-        .join('');
-
     let account;
     if (!isSupabaseEnabled() || !acc) {
         account =
@@ -477,7 +453,7 @@ export function renderSettings(app) {
             <button class="btn soft" data-act="logout">Uitloggen</button>`;
     } else {
         account = `<form class="list" data-form="login">
-            <p class="empty" style="margin:0">Log in om op meer apparaten te spelen en samen te sparen.</p>
+            <p class="empty" style="margin:0">Log in om op meer apparaten te spelen.</p>
             <div class="field"><label for="login-email">E-mail</label><input id="login-email" name="email" type="email" autocomplete="email" required></div>
             <div class="field"><label for="login-pw">Wachtwoord</label><input id="login-pw" name="password" type="password" autocomplete="current-password" required></div>
             <button class="btn" type="submit">Inloggen</button>
@@ -495,12 +471,6 @@ export function renderSettings(app) {
                 </button>
             </div>
         </div>
-        <div class="panel">
-            <h2>Waar sparen jullie voor?</h2>
-            <p class="empty" style="margin:0">${acc && acc.user ? 'Jullie XP telt samen op. ' : ''}Vul zelf in wat de beloning is en hoeveel XP hij kost.</p>
-            ${rewards}
-            <button class="btn soft small" data-act="rw-add" style="justify-self:start">${icon('plus', 18)} Beloning toevoegen</button>
-        </div>
         ${renderStartParts(app)}
         ${renderBackup(app)}
         <div class="panel"><h2>Account</h2>${account}</div>
@@ -513,7 +483,7 @@ export function renderSettings(app) {
                     : '<button class="btn soft" data-act="reset">Voortgang wissen</button>'
             }
         </div>
-        <p class="empty" style="text-align:center">${cleo('sleep', 64)}<br>Svenska Kat · Cleo reist met August</p>
+        <p class="empty" style="text-align:center">${cleo('sleep', 64)}<br>Svenska Kat · Cleo reist met August<br>Versie ${__APP_VERSION__}</p>
     </main>`;
 }
 
@@ -534,6 +504,8 @@ export function installTabs(app) {
             app.render();
             return;
         } else if (act === 'open-rule') {
+            app.ui.tab = 'quests';
+            app.ui.codekraker = true;
             app.ui.rule = t.dataset.id;
             app.render();
             window.scrollTo(0, 0);
@@ -551,11 +523,12 @@ export function installTabs(app) {
         } else if (act === 'friends') {
             app.play('ontdek', {
                 round: friendsRound(FALSE_FRIENDS, ontdek(app).friends),
-                returnTab: 'quests'
+                returnTab: app.ui.tab
             });
             return;
         }
         if (act === 'open-rijtje') {
+            app.ui.tab = 'rabbla';
             app.ui.beuken = { id: t.dataset.id, read: true, cover: false, mic: false, at: null };
             app.render();
             window.scrollTo(0, 0);
@@ -602,30 +575,6 @@ export function installTabs(app) {
                     ? `Rabblat! +${XP.rijtje} XP`
                     : 'Rabblat! De XP had je vandaag al, het rijtje blijft weer wat beter hangen.'
             );
-        } else if (act === 'claim') {
-            app.store.update(s => {
-                const r = s.rewards.find(x => x.id === t.dataset.id);
-                if (r) {
-                    r.claimed = today;
-                }
-                return s;
-            });
-            app.toast('Verzilverd. Veel plezier!');
-        } else if (act === 'rw-add') {
-            app.store.update(s => {
-                s.rewards.push({
-                    id: `r${Date.now()}`,
-                    title: 'Nieuwe beloning',
-                    cost: 500,
-                    claimed: false
-                });
-                return s;
-            });
-        } else if (act === 'rw-del') {
-            app.store.update(s => {
-                s.rewards = s.rewards.filter(r => r.id !== t.dataset.id || r.claimed);
-                return s;
-            });
         } else if (act === 'voice') {
             app.store.update(s => {
                 s.settings.voice = s.settings.voice === false;
@@ -681,16 +630,6 @@ export function installTabs(app) {
         }
         if (el.dataset.set === 'name') {
             app.store.update(s => ({ ...s, name: el.value.trim().slice(0, 40) }));
-        } else if (el.dataset.rw) {
-            app.store.update(s => {
-                const r = s.rewards.find(x => x.id === el.dataset.id);
-                if (r && el.dataset.rw === 'title') {
-                    r.title = el.value.trim().slice(0, 60) || 'Beloning';
-                } else if (r) {
-                    r.cost = Math.max(50, Math.round(Number(el.value) || 500));
-                }
-                return s;
-            });
         }
     };
 

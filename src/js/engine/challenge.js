@@ -104,6 +104,23 @@ function q(item, phase, extra = {}) {
     };
 }
 
+/** Zet de gekozen vorm op een rij vragen: mix, luisteren of pen en papier. */
+export function applyStyle(questions, style) {
+    if (style === 'luister') {
+        return questions.map(x =>
+            x.phase !== 'card' && (x.mode === 'type' || x.mode === 'gap')
+                ? { ...x, mode: 'listen' }
+                : x
+        );
+    }
+    if (style === 'pen') {
+        return questions.map(x => (x.phase !== 'card' ? { ...x, mode: 'pen' } : x));
+    }
+    // Eén geheim bericht per rondje: een herhaalvraag om te beluisteren.
+    const idx = questions.findIndex(x => x.phase === 'review' && x.mode === 'type');
+    return questions.map((x, i) => (i === idx ? { ...x, mode: 'listen' } : x));
+}
+
 /**
  * @param {object} opts
  * @param {Array} opts.items alle items
@@ -152,23 +169,7 @@ export function buildChallenge({ items, srs, today, lastScore = null, style = 'm
             recall(C)
         ];
     }
-    let questions = pattern.filter(Boolean);
-
-    if (style === 'luister') {
-        questions = questions.map(x =>
-            x.phase !== 'card' && (x.mode === 'type' || x.mode === 'gap')
-                ? { ...x, mode: 'listen' }
-                : x
-        );
-    } else if (style === 'pen') {
-        questions = questions.map(x => (x.phase !== 'card' ? { ...x, mode: 'pen' } : x));
-    } else {
-        // Eén geheim bericht per challenge: een herhaalvraag om te beluisteren.
-        const idx = questions.findIndex(x => x.phase === 'review' && x.mode === 'type');
-        if (idx >= 0) {
-            questions[idx] = { ...questions[idx], mode: 'listen' };
-        }
-    }
+    const questions = applyStyle(pattern.filter(Boolean), style);
 
     return { kind: 'challenge', style, newIds: fresh.map(i => i.id), questions };
 }

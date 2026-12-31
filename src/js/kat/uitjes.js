@@ -7,6 +7,7 @@
  */
 
 import { escapeHtml as esc } from '../utils/helpers.js';
+import { ITEMS } from '../content/items.js';
 import { OUTINGS } from '../content/uitjes.js';
 import { PACK_ITEMS, packById } from '../content/packs.js';
 import { buildPackRound } from '../engine/packs.js';
@@ -18,7 +19,7 @@ import { icon } from './ui/icons.js';
 import { calendarFor, inDaysText } from './feest.js';
 
 /** Eigen korte zin per uitje (de scene-teksten in de content zijn voor later). */
-const BLURB = {
+export const BLURB = {
     simrishamn: 'Haven, rookvis en een ijsje. Met de bus of de trein erheen.',
     bageriet: 'Het ruikt naar kaneel en kardemom. Bestellen, afrekenen en bullar herkennen.',
     plockstalle: 'Zelf aardbeien plukken, wegen en betalen met Swish.',
@@ -133,6 +134,20 @@ export function renderUitjes(app) {
     </main>`;
 }
 
+/** Woorden die met dit rondje op drie dagen goed waren: hier zie je dat het werkt. */
+function stuckHtml(ids) {
+    const byId = new Map([...ITEMS, ...PACK_ITEMS].map(i => [i.id, i]));
+    const named = ids.map(id => byId.get(id)).filter(i => i && ['noun', 'word'].includes(i.kind));
+    if (!ids.length) {
+        return '';
+    }
+    const show = named
+        .slice(0, 3)
+        .map(i => `<b lang="sv">${esc(expectedAnswer(i))}</b>`)
+        .join(', ');
+    return `<p class="pr-stuck">${ids.length === 1 ? '1 blijft' : `${ids.length} blijven`} nu echt hangen${show ? `: ${show}` : ''}</p>`;
+}
+
 /**
  * Beloning na een rondje van een uitje of feestdag: de scène, wat je nu
  * kunt en de woorden die nieuw waren.
@@ -149,6 +164,13 @@ export function packReward(r, star) {
               )
               .join('')}</ul>`
         : '';
+    let after = 'Lekker opgefrist.';
+    if (r.type === 'daily') {
+        const old = r.result.results.filter(x => x.phase === 'review' && x.ok && !x.retry).length;
+        after = `${old ? `Ook ${old} ${old === 1 ? 'ouder woord of zin' : 'oudere woorden en zinnen'} opgehaald. ` : ''}${r.tomorrow ? `Morgen: ${esc(r.tomorrow)}.` : ''}`;
+    } else if (fresh.length) {
+        after = 'De nieuwe woorden komen de komende dagen terug bij Opfrissen.';
+    }
     const title = pack.title.replace(/\s*\(.*\)\s*$/, '');
     return {
         sky: sceneSky(pack.id),
@@ -157,6 +179,7 @@ export function packReward(r, star) {
         body: `<div class="bigstars">${[0, 1, 2].map(k => `<span>${star(k < r.result.stars, k === 1 ? 46 : 36)}</span>`).join('')}</div>
             <p class="pr-can">${esc(pack.canNow || `Nu kun je woorden en zinnen over ${title} gebruiken.`)}</p>
             ${list}
-            <p class="muted">${fresh.length ? 'De nieuwe woorden komen de komende dagen terug bij Opfrissen.' : 'Lekker opgefrist.'}</p>`
+            ${stuckHtml(r.stuck || [])}
+            <p class="muted">${after}</p>`
     };
 }

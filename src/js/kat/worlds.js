@@ -84,6 +84,11 @@ export function currentWorld(path) {
     return WORLDS[WORLDS.length - 1].id;
 }
 
+/** Zijn alle werelden gehaald? Dan gaat Start over op elke dag een andere plek. */
+export function pathDone(path) {
+    return WORLDS.every(w => path[w.id] && path[w.id].master);
+}
+
 /**
  * De volgende stap op het pad van een wereld:
  * { type: 'challenge', index } | { type: 'chest', index } | { type: 'master' } | { type: 'done' }

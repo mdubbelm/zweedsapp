@@ -5,6 +5,30 @@ All notable changes to Svenska Kat (formerly Zweeds B1) Language Learning App wi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0] - 2026-12-31
+
+### Added
+- **Elke dag ergens anders**: na de laatste wereld toont Start elke dag een andere plek (een uitje in Österlen of een Zweedse feestdag), met een rondje van ongeveer tien vragen: een paar nieuwe woorden plus wat aan herhaling toe is
+- Twee wisselende extra's per dag (Lezen, Codekraker, Rabbla, Valse vrienden, Sprint)
+- Na elke drie rondjes staat er een kist klaar
+- Zelf kiezen: twee andere plekken naast die van vandaag, en na je rondje zie je waar Cleo morgen is
+- Na een rondje zie je welke woorden nu blijven hangen
+- Na een paar dagen weg begint het met een kort rondje
+- Versienummer onderaan Instellingen en een melding met knop als er een nieuwe versie klaarstaat
+
+### Changed
+- Quests, Geheim bericht en Pen en papier gaan na de laatste wereld over het rondje van vandaag
+- Lezen kiest na de laatste wereld elke dag het onderwerp van een andere wereld
+- Halverwege stoppen bewaart bij rondjes en Opfrissen wat je al deed
+- De gehaalde werelden blijven te bekijken onder Terugkijken
+
+### Removed
+- Samen sparen voor een beloning
+
+### Fixed
+- Start bleef na de laatste wereld op Vogels kijken staan, zonder knop om verder te gaan
+- Na Opfrissen stond er "Nog 0 challenges tot de trofee"
+
 ## [1.12.0] - 2025-12-03
 
 ### Added

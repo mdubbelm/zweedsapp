@@ -348,16 +348,6 @@ button {
     background: var(--paper);
 }
 
-.goal {
-    font-size: 15px;
-    color: var(--ink-soft);
-    padding-inline: 4px;
-}
-
-.goal b {
-    color: var(--ink);
-}
-
 .map {
     position: relative;
     margin-top: -40px;
@@ -1239,17 +1229,6 @@ button {
     font: inherit;
     background: var(--card);
     color: var(--ink);
-}
-
-.reward-row {
-    display: grid;
-    grid-template-columns: 1fr 92px auto;
-    gap: 8px;
-    align-items: center;
-}
-
-.reward-row input {
-    min-width: 0;
 }
 
 .sprint-clock {
@@ -2403,4 +2382,155 @@ mark.friend {
 .lees-woorden li:first-child {
     border-top: 0;
     padding-top: 0;
+}
+
+/* ======================================================================
+ * Start na de laatste wereld: src/js/kat/dagelijks.js
+ * Elke dag een andere plek, met één grote knop.
+ * ====================================================================== */
+
+.dag {
+    background: var(--card);
+    border-radius: 22px;
+    overflow: hidden;
+    box-shadow:
+        0 1px 0 var(--line),
+        0 8px 24px rgb(31 42 51 / 0.1);
+}
+
+.dag-art {
+    position: relative;
+    aspect-ratio: 16 / 9;
+}
+
+.dag-art > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.dag-cleo {
+    position: absolute;
+    right: 8px;
+    bottom: -4px;
+    line-height: 0;
+    filter: drop-shadow(0 4px 2px rgb(0 0 0 / 0.18));
+}
+
+.dag-body {
+    padding: 14px 16px 16px;
+    display: grid;
+    gap: 8px;
+}
+
+.dag-body h1 {
+    margin: 0;
+    font: 600 27px/1.1 var(--display);
+    text-wrap: balance;
+}
+
+.dag-kick {
+    margin: 0 0 -4px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink-soft);
+}
+
+.dag-body .btn.wide {
+    margin-top: 6px;
+}
+
+.dag-in {
+    margin: 0;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink-soft);
+}
+
+.dag-body .styles {
+    justify-content: center;
+    margin-top: 0;
+}
+
+.dag-body .styles button,
+.dag-page .world-switch button {
+    min-height: 44px;
+}
+
+.dag-klaar {
+    margin: 4px 0 0;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 14px;
+    background: var(--good-soft);
+    color: var(--ink);
+    font-size: 15px;
+}
+
+.dag-klaar .ico {
+    color: var(--good);
+}
+
+.dag-kist {
+    display: grid;
+    grid-template-columns: 40px 1fr;
+    gap: 12px;
+    align-items: center;
+    margin-top: 4px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.dag-kist svg {
+    width: 40px;
+    height: auto;
+}
+
+.dag-kist .bar {
+    margin-top: 6px;
+}
+
+.dag-anders p {
+    margin: 0 0 8px;
+    font-size: 15px;
+    color: var(--ink-soft);
+}
+
+.pr-stuck {
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--good-soft);
+    color: var(--ink) !important;
+    font-size: 15px;
+}
+
+.dag-h {
+    margin: 8px 0 -6px;
+    font: 600 19px/1.2 var(--display);
+}
+
+.dag-page .world-switch {
+    flex-wrap: wrap;
+}
+
+.update-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--feest-bg);
+    border-bottom: 1px solid var(--feest-line);
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.update-bar .btn {
+    min-height: 44px;
 }

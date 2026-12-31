@@ -14,7 +14,8 @@ import { PACK_ITEMS } from '../content/packs.js';
 import { tokenize, wordKey, findKnown, mineItems, newMineWord } from '../engine/lezen.js';
 import { expectedAnswer } from '../engine/check.js';
 import { fetchArticles, fetchKlartext, TOPICS, LIGHT } from '../services/lezen.js';
-import { WORLDS, currentWorld, worldById } from './worlds.js';
+import { WORLDS, currentWorld, pathDone, worldById } from './worlds.js';
+import { rotate } from '../engine/daily.js';
 import { icon } from './ui/icons.js';
 import { speak } from './ui/speech.js';
 
@@ -33,7 +34,10 @@ function ui(app) {
 }
 
 function worldTopic(app) {
-    const w = worldById(currentWorld(app.state.path)) || WORLDS[0];
+    // Alle werelden gehaald: dan elke dag het onderwerp van een andere wereld.
+    const w = pathDone(app.state.path)
+        ? rotate(WORLDS, app.today())[0]
+        : worldById(currentWorld(app.state.path)) || WORLDS[0];
     return w.lees ? { id: 'wereld', label: `Over ${w.lees.label}`, search: w.lees.q } : null;
 }
 

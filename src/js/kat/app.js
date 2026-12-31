@@ -8,10 +8,11 @@ import { ITEMS } from '../content/items.js';
 import { PACK_ITEMS, packById } from '../content/packs.js';
 import { WORLD_ART } from '../art/worlds.js';
 import { cleo } from '../art/cleo.js';
+import { sceneSky } from '../art/scenes.js';
 import { toDay } from '../engine/dates.js';
 import { buildChallenge, buildMaster, worldIndex } from '../engine/challenge.js';
 import { buildPackRound } from '../engine/packs.js';
-import { dueItems } from '../engine/srs.js';
+import { dueItems, sits } from '../engine/srs.js';
 import { updateStreak, streakDays, chestLoot, levelFor } from '../engine/rewards.js';
 import { createStore, addXp } from './store.js';
 import { connect } from './sync.js';
@@ -21,6 +22,7 @@ import {
     CHALLENGES_PER_WORLD,
     worldById,
     currentWorld,
+    pathDone,
     nextStep,
     stepsToNextPrize
 } from './worlds.js';
@@ -44,6 +46,17 @@ import { renderKalender } from './kalender.js';
 import { vandaagHtml, uitjesChip, lezenChip, cleoOutfit, fitBadges } from './ui/vandaag.js';
 import { renderLezen, lezenAction, lezenSubmit } from './lezen.js';
 import { mineItems } from '../engine/lezen.js';
+import { chestState } from '../engine/daily.js';
+import {
+    renderDaily,
+    dailyRound,
+    roundsToday,
+    worldChips,
+    placeOfDay,
+    placeTomorrow,
+    swapPlace
+} from './dagelijks.js';
+import { watchUpdates, updateBar } from './ui/update.js';
 
 const TABS = [
     { id: 'start', label: 'Start', icon: 'home' },
@@ -77,7 +90,6 @@ export class KatApp {
         if (!TABS.some(t => t.id === this.ui.tab)) {
             this.ui.tab = 'start';
         }
-        this.partner = null;
         this.account = null;
         this.store.subscribe(() => {
             if (!this.ui.overlay) {
@@ -92,6 +104,24 @@ export class KatApp {
         this.render();
         this.scrollToNow();
         this.connectAccount();
+        watchUpdates(() => {
+            this.updateReady = true;
+            this.render();
+        });
+        // De app blijft op een telefoon dagen open staan. Bij terugkomst op
+        // een andere dag hoort daar ook een andere plek bij.
+        this.shownDay = this.today();
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && this.shownDay !== this.today()) {
+                this.shownDay = this.today();
+                this.render();
+            }
+        });
+    }
+
+    /** Alle werelden gehaald: Start toont dan elke dag een andere plek. */
+    get finished() {
+        return pathDone(this.state.path);
     }
 
     async connectAccount() {
@@ -103,7 +133,6 @@ export class KatApp {
             if (!this.store.get().name && acc.displayName) {
                 this.store.update(s => ({ ...s, name: acc.displayName }));
             }
-            this.partner = await acc.partner();
         }
         if (!this.ui.overlay) {
             this.render();
@@ -140,14 +169,6 @@ export class KatApp {
         return !p || !p.master;
     }
 
-    /** Samen sparen: eigen XP plus die van de partner, minus wat al verzilverd is. */
-    savings() {
-        const together = this.state.xp + (this.partner ? this.partner.xp : 0);
-        const spent = this.state.rewards.filter(r => r.claimed).reduce((n, r) => n + r.cost, 0);
-        const next = this.state.rewards.find(r => !r.claimed) || null;
-        return { together, available: together - spent, next };
-    }
-
     // ---------- rendering ----------
 
     render() {
@@ -169,7 +190,7 @@ export class KatApp {
         } else {
             body = this.renderStart();
         }
-        this.root.innerHTML = `${body}
+        this.root.innerHTML = `${this.updateReady ? updateBar() : ''}${body}
             <nav class="tabbar" aria-label="Hoofdmenu">${TABS.map(
                 t =>
                     `<button data-tab="${t.id}" ${t.id === tab ? 'aria-current="page"' : ''}>${icon(t.icon)}<span>${t.label}</span></button>`
@@ -185,22 +206,36 @@ export class KatApp {
         const art = WORLD_ART[worldId];
         const prog = s.path[worldId];
         const step = nextStep(prog);
-        const isCurrent = worldId === currentWorld(s.path);
+        const isCurrent = !this.finished && worldId === currentWorld(s.path);
         const done = prog.stars.length;
-        const sav = this.savings();
-
-        let goal;
-        if (!sav.next) {
-            goal = `Waar sparen jullie samen voor? <button class="linkish" data-tab="settings">Kies een beloning</button>`;
-        } else if (sav.available >= sav.next.cost) {
-            goal = `Gespaard: <b>${esc(sav.next.title)}</b>. Verzilveren kan bij Stats.`;
-        } else {
-            goal = `Nog <b>${sav.next.cost - sav.available} XP</b> samen tot: ${esc(sav.next.title)}`;
-        }
 
         const style = s.settings.style || 'mix';
         const styleBtn = (id, label, ic) =>
             `<button data-style="${id}" aria-pressed="${style === id}">${icon(ic, 16)}${label}</button>`;
+
+        const styles = showsOnStart(s, 'vormen')
+            ? `<div class="styles" role="group" aria-label="Kies de vorm">${styleBtn('mix', 'Mix', 'pencil')}${styleBtn('luister', 'Luisteren', 'headphones')}${styleBtn('pen', 'Pen', 'paper')}</div>`
+            : '';
+        const links = `${showsOnStart(s, 'uitjes') ? uitjesChip() : ''}${showsOnStart(s, 'lezen') ? lezenChip() : ''}`;
+        const daily = this.finished && !this.ui.viewWorld;
+        const streak = streakDays(s.streak, today);
+        // Na een paar dagen weg geen nul in beeld: dat voelt als iets kwijt zijn.
+        const streakChip =
+            streak || !daily
+                ? `<span class="chip"><span class="flame">${icon('flame', 20)}</span>${streak} ${streak === 1 ? 'dag' : 'dagen'}</span>`
+                : '';
+        const chips = `<div class="chips">
+                    ${streakChip}
+                    <span class="chip"><span class="bolt">${icon('bolt', 20)}</span>${s.xp.toLocaleString('nl-NL')} XP</span>
+                    ${links && !daily ? `<span class="chip-links">${links}</span>` : ''}
+                </div>`;
+
+        if (daily) {
+            const show = Object.fromEntries(
+                ['vandaag', 'uitjes', 'lezen'].map(k => [k, showsOnStart(s, k)])
+            );
+            return renderDaily(this, { chips, styles, show });
+        }
 
         const todayCard = `<div class="today" style="--world-accent:${art.accent || '#2e7d4f'};--world-sky:${art.sky}">
             <div class="thumb">${cleo('sit', 60, cleoOutfit(this))}</div>
@@ -209,29 +244,23 @@ export class KatApp {
                 <div class="meta"><span>${done} van ${CHALLENGES_PER_WORLD}</span><div class="bar"><i style="width:${(done / CHALLENGES_PER_WORLD) * 100}%"></i></div></div>
             </div>
             ${isCurrent && step.type !== 'done' ? `<button class="btn" data-act="go">Verder</button>` : ''}
-            ${isCurrent && showsOnStart(s, 'vormen') ? `<div class="styles" role="group" aria-label="Kies de vorm">${styleBtn('mix', 'Mix', 'pencil')}${styleBtn('luister', 'Luisteren', 'headphones')}${styleBtn('pen', 'Pen', 'paper')}</div>` : ''}
+            ${isCurrent ? styles : ''}
         </div>`;
 
-        const links = `${showsOnStart(s, 'uitjes') ? uitjesChip() : ''}${showsOnStart(s, 'lezen') ? lezenChip() : ''}`;
-
         const unlocked = this.unlockedWorlds();
-        const switcher =
-            unlocked.length > 1
-                ? `<div class="world-switch" role="group" aria-label="Werelden">${WORLDS.map(
-                      w =>
-                          `<button data-world="${w.id}" aria-pressed="${w.id === worldId}" ${unlocked.includes(w.id) ? '' : 'disabled'}>${esc(w.title)}</button>`
-                  ).join('')}</div>`
-                : '';
+        const switcher = this.finished
+            ? worldChips(worldId)
+            : unlocked.length > 1
+              ? `<div class="world-switch" role="group" aria-label="Werelden">${WORLDS.map(
+                    w =>
+                        `<button data-world="${w.id}" aria-pressed="${w.id === worldId}" ${unlocked.includes(w.id) ? '' : 'disabled'}>${esc(w.title)}</button>`
+                ).join('')}</div>`
+              : '';
 
         return `<section class="start">
             <div class="start-top">
-                <div class="chips">
-                    <span class="chip"><span class="flame">${icon('flame', 20)}</span>${streakDays(s.streak, today)} ${streakDays(s.streak, today) === 1 ? 'dag' : 'dagen'}</span>
-                    <span class="chip"><span class="bolt">${icon('bolt', 20)}</span>${s.xp.toLocaleString('nl-NL')} XP</span>
-                    ${links ? `<span class="chip-links">${links}</span>` : ''}
-                </div>
+                ${chips}
                 ${todayCard}
-                ${showsOnStart(s, 'spaardoel') ? `<div class="goal">${goal}</div>` : ''}
                 ${showsOnStart(s, 'vandaag') ? vandaagHtml(this) : ''}
                 ${switcher}
             </div>
@@ -311,7 +340,8 @@ export class KatApp {
     }
 
     scrollToNow() {
-        if (this.ui.sub) {
+        const daily = this.ui.tab === 'start' && this.finished && !this.ui.viewWorld;
+        if (this.ui.sub || daily) {
             window.scrollTo(0, 0);
             return;
         }
@@ -388,7 +418,10 @@ export class KatApp {
         const s = this.state;
         const today = this.today();
         let challenge;
-        if (kind === 'ontdek') {
+        if (kind === 'challenge' && this.finished) {
+            // Geen nieuwe challenges meer: elke startknop geeft het rondje van vandaag.
+            challenge = dailyRound(this, opts.style);
+        } else if (kind === 'ontdek') {
             challenge = opts.round;
         } else if (kind === 'pack') {
             const pack = packById(opts.pack);
@@ -396,14 +429,15 @@ export class KatApp {
         } else if (kind === 'master') {
             challenge = buildMaster({ items: ITEMS, srs: s.srs, world: opts.world });
         } else if (kind === 'refresh') {
-            const ids = dueItems(s.srs, today).slice(0, 10);
             const byId = new Map([...ITEMS, ...PACK_ITEMS, ...mineItems(s)].map(i => [i.id, i]));
+            const ids = dueItems(s.srs, today)
+                .filter(id => byId.has(id))
+                .slice(0, 10);
             challenge = {
                 kind: 'refresh',
                 style: 'mix',
                 newIds: [],
                 questions: ids
-                    .filter(id => byId.has(id))
                     .map(id => ({
                         itemId: id,
                         kind: byId.get(id).kind,
@@ -442,7 +476,7 @@ export class KatApp {
                     ? [...ITEMS, ...challenge.items]
                     : [...ITEMS, ...PACK_ITEMS, ...mineItems(s)],
                 store: this.store,
-                onExit: () => this.closeOverlay(),
+                onExit: left => this.leaveRun(challenge, left),
                 onFinish: result => this.finishRun(challenge, result, opts)
             });
             screen.onAnswer = ({ q, mode }) => {
@@ -468,11 +502,36 @@ export class KatApp {
         });
     }
 
+    /**
+     * Halverwege stoppen. Bij rondjes en Opfrissen blijft bewaard wat je al
+     * deed; een challenge van een wereld begint opnieuw, want daar hoort elk
+     * nieuw woord bij een vaste plek op het pad.
+     */
+    leaveRun(challenge, left) {
+        const keep = ['daily', 'pack', 'refresh'].includes(challenge.kind);
+        const did = keep && Object.keys(left.srsChanges).length > 0;
+        if (did) {
+            this.store.update(s => {
+                Object.assign(s.srs, left.srsChanges);
+                addXp(s, left.xp);
+                return s;
+            });
+        }
+        this.closeOverlay();
+        if (did) {
+            this.toast('Wat je al deed, is bewaard.');
+        }
+    }
+
     finishRun(challenge, result, opts) {
         const today = this.today();
         const worldId = currentWorld(this.state.path);
         let passed = true;
         let cracked = 0;
+        const before = this.state.srs;
+        const stuck = Object.keys(result.srsChanges || {}).filter(
+            id => sits(result.srsChanges[id]) && !sits(before[id])
+        );
         this.store.update(s => {
             if (challenge.kind === 'ontdek') {
                 // Ontdekken telt niet mee in het herhaalschema; we onthouden wat je kraakte.
@@ -493,6 +552,14 @@ export class KatApp {
                 if (p.stars.length < CHALLENGES_PER_WORLD) {
                     p.stars.push(result.stars);
                 }
+            } else if (challenge.kind === 'daily') {
+                const d = s.daily || {};
+                s.daily = {
+                    ...d,
+                    day: today,
+                    rounds: roundsToday(this) + 1,
+                    total: (d.total || 0) + 1
+                };
             } else if (challenge.kind === 'master') {
                 passed = result.score >= 0.7;
                 if (passed) {
@@ -501,7 +568,7 @@ export class KatApp {
             }
             return s;
         });
-        if (challenge.kind === 'challenge') {
+        if (challenge.kind === 'challenge' || challenge.kind === 'daily') {
             this.bump('challenges');
             if (challenge.style === 'pen') {
                 this.bump('pen');
@@ -516,17 +583,25 @@ export class KatApp {
             questXp,
             cracked,
             friendsRound: challenge.kind === 'ontdek' && !challenge.ruleId,
-            pack: opts.pack || null,
+            pack: opts.pack || challenge.packId || null,
             newIds: challenge.newIds || [],
+            stuck,
+            tomorrow: challenge.kind === 'daily' ? placeTomorrow() : '',
             world: opts.world || worldId
         });
     }
 
-    openChest(index) {
-        const worldId = currentWorld(this.state.path);
-        const loot = chestLoot(`${worldId}-${index}-${this.state.xp}`);
+    /** Kist op het pad (index), of na drie dagrondjes (zonder index). */
+    openChest(index = null) {
+        const daily = index === null;
+        const worldId = daily ? placeOfDay(this).id : currentWorld(this.state.path);
+        const loot = chestLoot(`${worldId}-${index ?? 'dag'}-${this.state.xp}`);
         this.store.update(s => {
-            s.path[worldId].chests[index] = true;
+            if (daily) {
+                s.daily.opened = (s.daily.opened || 0) + 1;
+            } else {
+                s.path[worldId].chests[index] = true;
+            }
             if (loot.type === 'xp') {
                 addXp(s, loot.amount);
             } else if (loot.type === 'tnt') {
@@ -543,7 +618,7 @@ export class KatApp {
         const s = this.state;
         const today = this.today();
         const art = WORLD_ART[r.world] || WORLD_ART.volkstuin;
-        const world = worldById(r.world);
+        const world = worldById(r.world) || packById(r.world);
         let pose = 'wave';
         let head;
         let body;
@@ -551,8 +626,14 @@ export class KatApp {
         let extra = '';
         let sky = art.sky;
         let backdrop = art.svg;
+        // Een rondje op een plek: van een uitje, een feestdag of van vandaag.
+        const atPlace = r.type === 'pack' || r.type === 'daily';
         if (r.type === 'chest') {
             pose = 'happy';
+            if (!WORLD_ART[r.world]) {
+                sky = sceneSky(r.world);
+                backdrop = '';
+            }
             head = 'De kist is open';
             body =
                 r.loot.type === 'xp'
@@ -573,7 +654,7 @@ export class KatApp {
                 body = `<p class="loot">${r.cracked} ${r.cracked === 1 ? 'woord' : 'woorden'}</p>
                     <p>Zoveel Zweedse woorden heb je nu ontcijferd zonder dat je ze ooit leerde.</p>`;
             }
-        } else if (r.type === 'pack') {
+        } else if (atPlace) {
             const pr = packReward(r, STAR);
             pose = 'happy';
             badge = `+${r.result.xp + (r.questXp || 0)} XP`;
@@ -585,7 +666,8 @@ export class KatApp {
             head = `${esc(world.title)} gehaald`;
             badge = `+${r.result.xp} XP`;
             body = `<div class="bigstars">${[0, 1, 2].map(k => `<span>${STAR(k < r.result.stars, k === 1 ? 64 : 50)}</span>`).join('')}</div>
-                <p>${esc(world.canNow)}</p>`;
+                <p>${esc(world.canNow)}</p>
+                ${this.finished ? '<p>Dat waren alle werelden. Vanaf nu is Cleo elke dag ergens anders, en jij kunt mee.</p>' : ''}`;
             extra = trophy(true, 96);
         } else if (r.type === 'master') {
             pose = 'sit';
@@ -603,11 +685,13 @@ export class KatApp {
             const from = [0, ...CHEST_AFTER].filter(n => n < target).pop() || 0;
             const prizePct = Math.round(((done - from) / Math.max(1, target - from)) * 100);
             const ahead =
-                next.type === 'chest'
-                    ? 'Er staat een kist voor je klaar.'
-                    : next.type === 'master'
-                      ? 'De masterchallenge staat klaar. Zou je het halen?'
-                      : `Nog ${prize.left} ${prize.left === 1 ? 'challenge' : 'challenges'} tot de ${prize.prize === 'chest' ? 'kist' : 'trofee'}.`;
+                next.type === 'done'
+                    ? 'Wat nog niet bleef hangen, komt vanzelf terug.'
+                    : next.type === 'chest'
+                      ? 'Er staat een kist voor je klaar.'
+                      : next.type === 'master'
+                        ? 'De masterchallenge staat klaar. Zou je het halen?'
+                        : `Nog ${prize.left} ${prize.left === 1 ? 'challenge' : 'challenges'} tot de ${prize.prize === 'chest' ? 'kist' : 'trofee'}.`;
             body = `<div class="bigstars">${[0, 1, 2].map(k => `<span>${STAR(k < r.result.stars, k === 1 ? 64 : 50)}</span>`).join('')}</div>
                 ${
                     next.type === 'challenge'
@@ -618,12 +702,12 @@ export class KatApp {
         }
         const lvl = levelFor(s.xp);
         this.openOverlay(host => {
-            host.innerHTML = `<section class="reward${r.type === 'pack' ? ' reward-pack' : ''}" style="--world-sky:${sky}">
+            host.innerHTML = `<section class="reward${atPlace ? ' reward-pack' : ''}" style="--world-sky:${sky}">
                 <div class="reward-art">${backdrop}</div>
                 <div class="modal" role="dialog" aria-labelledby="reward-title">
                     ${badge ? `<span class="xp-badge">${badge}</span>` : ''}
                     ${extra ? `<div>${extra}</div>` : ''}
-                    ${r.type === 'pack' ? '' : cleo(pose, 150)}
+                    ${atPlace ? '' : cleo(pose, 150)}
                     <h2 id="reward-title">${head}</h2>
                     ${body}
                     <div class="chips" style="justify-content:center">
@@ -686,6 +770,9 @@ export class KatApp {
             this.ui.codekraker = false;
             this.ui.rule = null;
             this.ui.sub = null;
+            if (t.dataset.tab === 'start' && this.finished) {
+                this.ui.viewWorld = null;
+            }
             window.history.replaceState(null, '', `#${t.dataset.tab}`);
             this.render();
             window.scrollTo(0, 0);
@@ -714,6 +801,16 @@ export class KatApp {
         const act = t.dataset.act;
         if (act === 'go') {
             this.goNext();
+        } else if (act === 'to-today') {
+            this.ui.viewWorld = null;
+            this.render();
+            this.scrollToNow();
+        } else if (act === 'swap') {
+            swapPlace(this, t.dataset.id);
+            this.render();
+            window.scrollTo(0, 0);
+        } else if (act === 'update') {
+            window.location.reload();
         } else if (act === 'refresh') {
             this.play('refresh');
         } else if (act === 'play-style') {
@@ -748,6 +845,14 @@ export class KatApp {
     }
 
     goNext() {
+        if (this.finished) {
+            if (chestState(this.state.daily).ready) {
+                this.openChest();
+            } else {
+                this.play('challenge');
+            }
+            return;
+        }
         const worldId = currentWorld(this.state.path);
         const step = nextStep(this.state.path[worldId]);
         if (step.type === 'chest') {
@@ -761,7 +866,7 @@ export class KatApp {
 
     onNode(type, index) {
         const worldId = this.ui.viewWorld || currentWorld(this.state.path);
-        if (worldId !== currentWorld(this.state.path)) {
+        if (this.finished || worldId !== currentWorld(this.state.path)) {
             this.toast('Deze wereld is al gehaald. Opfrissen kan bij Quests.');
             return;
         }

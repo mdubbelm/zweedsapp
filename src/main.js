@@ -1,6 +1,6 @@
 /**
  * Svenska Kat - Main Entry Point
- * Cleo reist met August door vijf werelden.
+ * Cleo reist met August door de werelden, en daarna elke dag ergens anders heen.
  */
 
 import './styles/kat.css';

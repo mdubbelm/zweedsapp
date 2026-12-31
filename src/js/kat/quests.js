@@ -1,14 +1,29 @@
 /**
  * Drie dagquests: kleine opdrachtjes met XP, geen dagdoel.
  * Per dag dezelfde drie, zodat herladen niets verandert.
+ * after: de titel als alle werelden gehaald zijn (dan zijn er geen challenges meer).
  */
 
 export const QUEST_POOL = [
-    { id: 'challenges', title: 'Speel 2 challenges', target: 2, xp: 30, icon: 'map' },
+    {
+        id: 'challenges',
+        title: 'Speel 2 challenges',
+        after: 'Speel 2 rondjes',
+        target: 2,
+        xp: 30,
+        icon: 'map'
+    },
     { id: 'reviews', title: 'Haal 5 oude woorden goed op', target: 5, xp: 25, icon: 'refresh' },
     { id: 'listen', title: 'Ontcijfer 2 geheime berichten', target: 2, xp: 20, icon: 'headphones' },
     { id: 'rabbla', title: 'Rabbla een rijtje', target: 1, xp: 15, icon: 'beuken' },
-    { id: 'pen', title: 'Speel een challenge met pen en papier', target: 1, xp: 30, icon: 'paper' },
+    {
+        id: 'pen',
+        title: 'Speel een challenge met pen en papier',
+        after: 'Speel een rondje met pen en papier',
+        target: 1,
+        xp: 30,
+        icon: 'paper'
+    },
     { id: 'guess', title: 'Raad 3 nieuwe woorden goed', target: 3, xp: 20, icon: 'dice' }
 ];
 

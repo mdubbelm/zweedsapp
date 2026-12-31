@@ -3,7 +3,6 @@
  *
  * Altijd lokaal bewaard; met een account ook in Supabase, als veld `kat` in
  * de bestaande stats-JSON van user_progress (geen nieuwe tabel of migratie).
- * De partner (samen sparen) wordt gelezen via dezelfde publieke stats.
  */
 
 import { toDay } from '../engine/dates.js';
@@ -22,13 +21,13 @@ export function freshState() {
         lastScore: null,
         tnt: 3,
         stempels: [],
-        rewards: [],
         xpByDay: {},
         quests: { day: null, done: {} },
         rijtjes: {},
         sprintBest: 0,
         ontdek: { cracked: {}, friends: {} },
         mine: {},
+        daily: { day: null, rounds: 0, total: 0, opened: 0 },
         settings: { voice: true, style: 'mix' },
         updatedAt: null
     };

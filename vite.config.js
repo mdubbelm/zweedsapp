@@ -8,7 +8,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
     plugins: [
         VitePWA({
+            // De nieuwe versie wordt op de achtergrond klaargezet; verversen doe je
+            // zelf, met de melding uit kat/ui/update.js. Nooit vanzelf herladen.
             registerType: 'autoUpdate',
+            injectRegister: 'script',
             includeAssets: ['favicon.ico', 'icons/*.svg'],
             manifest: {
                 name: 'Svenska Kat',
@@ -37,6 +40,10 @@ export default defineConfig({
                 ]
             },
             workbox: {
+                // Samen nodig voor de updatemelding: de nieuwe versie neemt het over
+                // zodra hij binnen is, en de open pagina merkt dat (controllerchange).
+                skipWaiting: true,
+                clientsClaim: true,
                 globPatterns: ['**/*.{js,css,html,ico,svg,woff2}'],
                 runtimeCaching: [
                     {
